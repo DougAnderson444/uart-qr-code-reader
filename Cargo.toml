@@ -24,6 +24,7 @@ panic-probe = { version = "1.0", features = ["print-defmt"] }
 ft6x06 = { path = "../../../clones/ft6x06" }
 embedded-display-controller = { version = "^0.2.0" }
 nb = "1.0.0"
+heapless = "0.8.0"
 
 [profile.release]
 debug = true    # Enable debug info for better debugging
