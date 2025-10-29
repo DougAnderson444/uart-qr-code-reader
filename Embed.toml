@@ -1,0 +1,15 @@
+[default.general]
+chip = "STM32F469NIHx"
+log_level = "INFO"     # Shows info, warn, error (not debug/trace)
+
+[default.reset]
+halt_afterwards = false
+
+[default.rtt]
+enabled = true
+timeout = 3000
+log_enabled = true
+log_path = "logs"
+
+[default.gdb]
+enabled = false

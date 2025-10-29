@@ -1,0 +1,5 @@
+[1m[[32mINFO [0m[1m][0m Hello, world!
+[1m[[32mINFO [0m[1m][0m Sending test byte: 85
+[1m[[32mINFO [0m[1m][0m Received byte: 85
+[1m[[32mINFO [0m[1m][0m UART loopback test passed!
+
