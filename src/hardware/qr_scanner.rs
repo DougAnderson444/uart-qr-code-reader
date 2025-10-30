@@ -2,20 +2,22 @@
 //!
 //! 0x22 0x61 0x41 is a known control/ACK pattern from the module.
 //!0x33 0x75 0x02
+use core::ops::Sub;
 use defmt;
 use heapless::{String, Vec};
 use stm32f4xx_hal::{
     gpio::{Alternate, gpiog},
-    pac::USART6,
+    pac::{TIM2, USART6},
     prelude::*,
     // stm32f4xx_hal::serial::hal_1::nb::Rx
     serial::{Config, Error, Rx, Serial, Tx},
-    timer::SysDelay,
+    timer::{Counter, CounterMs, SysDelay},
 };
 
 const MAX_BUFFER_SIZE: usize = 256;
 const UNIT_QRCODE_UART_BAUD: u32 = 115200;
 const ACK_PATTERN: [u8; 3] = [0x22, 0x61, 0x41];
+const FLUSH_DELAY_MS: u32 = 100; // e.g., 300ms after last char
 
 /// Scan mode for the QR scanner.
 pub enum ScanMode {
@@ -44,6 +46,8 @@ pub struct QrScanner {
     tx: Tx<USART6>,
     buffer: [u8; MAX_BUFFER_SIZE],
     buffer_len: usize,
+    timer: CounterMs<TIM2>,
+    last_char_time: Option<fugit::Instant<u32, 1, 1_000>>,
 }
 
 impl QrScanner {
@@ -53,6 +57,7 @@ impl QrScanner {
         rx_pin: gpiog::PG9<Alternate<8>>,
         tx_pin: gpiog::PG14<Alternate<8>>,
         rcc: &mut stm32f4xx_hal::rcc::Rcc,
+        timer: CounterMs<stm32f4xx_hal::pac::TIM2>,
     ) -> Self {
         let config = Config::default().baudrate(UNIT_QRCODE_UART_BAUD.bps());
         let (tx, rx) = Serial::new(usart6, (tx_pin, rx_pin), config, rcc)
@@ -64,6 +69,8 @@ impl QrScanner {
             tx,
             buffer: [0; MAX_BUFFER_SIZE],
             buffer_len: 0,
+            timer,
+            last_char_time: None,
         }
     }
 
@@ -88,42 +95,55 @@ impl QrScanner {
     /// Returns Some(line) if a newline character is found, None otherwise.
     /// This is non-blocking.
     pub fn read_line(&mut self) -> Option<String<MAX_BUFFER_SIZE>> {
+        let now = self.timer.now();
+
+        // Read all available bytes
+        let mut got_byte = false;
         while let Ok(byte) = self.rx.read() {
-            defmt::info!("QR Scanner received byte: {=u8}", byte);
+            // defmt::info!("read_line: Received byte: {}", byte as char);
             if self.buffer_len < MAX_BUFFER_SIZE {
                 self.buffer[self.buffer_len] = byte;
                 self.buffer_len += 1;
             }
+            self.last_char_time = Some(now);
+            got_byte = true;
+        }
 
-            // Check for newline character, indicating end of message
-            if byte == b'\n' {
-                let mut end = self.buffer_len;
-                // Trim trailing \r and \n
-                if end > 0 && self.buffer[end - 1] == b'\n' {
-                    end -= 1;
-                }
-                if end > 0 && self.buffer[end - 1] == b'\r' {
-                    end -= 1;
-                }
+        // If we received data this call, update last_char_time
+        if got_byte && self.last_char_time.is_none() {
+            self.last_char_time = Some(now);
+        }
 
-                let result = if end > 0 {
-                    String::from_utf8(Vec::from_slice(&self.buffer[0..end]).unwrap()).ok()
-                } else {
-                    None
-                };
-
-                self.buffer_len = 0; // Reset buffer
-                if result.is_some() {
-                    return result;
+        // Check for timeout
+        if let Some(last_time) = self.last_char_time {
+            let delta = now.sub(last_time).to_millis();
+            // defmt::info!(
+            //     "read_line: timer.now() = {:?}, elapsed since last char: {} ms",
+            //     now,
+            //     delta
+            // );
+            if self.buffer_len > 0 && delta > FLUSH_DELAY_MS {
+                let mut result = String::new();
+                for &b in &self.buffer[..self.buffer_len] {
+                    if result.push(b as char).is_err() {
+                        defmt::warn!("read_line: Failed to push byte to string");
+                        self.buffer_len = 0;
+                        self.last_char_time = None;
+                        return None;
+                    }
                 }
+                defmt::info!("read_line: Returning string: {}", result.as_str());
+                self.buffer_len = 0;
+                self.last_char_time = None;
+                return Some(result);
             }
         }
-        None // No complete line received yet
+        None
     }
 
     /// Tries to read a single byte from the UART (non-blocking).
-    pub fn read_byte(&mut self) -> Option<u8> {
-        self.rx.read().ok()
+    pub fn read_byte(&mut self) -> nb::Result<u8, Error> {
+        self.rx.read()
     }
 
     fn log_response(&mut self, delay: &mut SysDelay, label: &str) {

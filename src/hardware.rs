@@ -22,7 +22,7 @@ use stm32f4xx_hal::{
     pac::{CorePeripherals, I2C1, Peripherals, SCB},
     prelude::*,
     rcc::Config,
-    timer::SysDelay,
+    timer::{CounterMs, SysDelay},
 };
 
 use crate::hardware::qr_scanner::ScanMode;
@@ -58,11 +58,23 @@ impl<'a> Hardware<'a> {
         let cp = CorePeripherals::take().unwrap();
 
         let hse_freq = 8.MHz();
-        let mut rcc = dp
-            .RCC
-            .freeze(Config::hse(hse_freq).pclk2(32.MHz()).sysclk(180.MHz()));
+        let mut rcc = dp.RCC.freeze(
+            Config::hse(hse_freq)
+                .pclk1(24.MHz()) // Lower APB1 clock for TIM2
+                .pclk2(32.MHz())
+                .sysclk(180.MHz()),
+        );
         let clocks = rcc.clocks;
         let mut delay = cp.SYST.delay(&clocks);
+
+        // Setup TIMER (TIM_) for timeouts
+        defmt::info!("Initializing TIM2 for millisecond timing");
+        let mut timer = dp.TIM2.counter_ms(&mut rcc);
+        timer
+            .start(fugit::Duration::<u32, 1, 1_000>::from_ticks(1_000))
+            .unwrap();
+        defmt::info!("TIM2 initialized.");
+
         let fmc = dp.FMC;
 
         let gpioa::Parts { pa6, .. } = dp.GPIOA.split(&mut rcc);
@@ -112,6 +124,7 @@ impl<'a> Hardware<'a> {
             pg9.into_alternate(),
             pg14.into_alternate(),
             &mut rcc,
+            timer,
         );
         let gpioh::Parts {
             ph2,
