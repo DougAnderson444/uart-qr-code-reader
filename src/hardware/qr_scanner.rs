@@ -1,16 +1,42 @@
 //! QR Code Scanner module for the embedded system.
+//!
+//! 0x22 0x61 0x41 is a known control/ACK pattern from the module.
+//!0x33 0x75 0x02
 use defmt;
 use heapless::{String, Vec};
 use stm32f4xx_hal::{
-    gpio::{Alternate, gpioc, gpiog},
+    gpio::{Alternate, gpiog},
     pac::USART6,
     prelude::*,
-    serial::{Config, Rx, Serial, Tx},
+    // stm32f4xx_hal::serial::hal_1::nb::Rx
+    serial::{Config, Error, Rx, Serial, Tx},
     timer::SysDelay,
 };
 
 const MAX_BUFFER_SIZE: usize = 256;
 const UNIT_QRCODE_UART_BAUD: u32 = 115200;
+const ACK_PATTERN: [u8; 3] = [0x22, 0x61, 0x41];
+
+/// Scan mode for the QR scanner.
+pub enum ScanMode {
+    Auto,
+    Manual,
+}
+
+impl ScanMode {
+    /// cosnt for ScanMode::Auto => [0x21, 0x61, 0x41, 0x05],
+    pub const AUTO_CMD: [u8; 4] = [0x21, 0x61, 0x41, 0x05];
+    /// ScanMode::Manual => [0x21, 0x61, 0x41, 0x00],
+    pub const MANUAL_CMD: [u8; 4] = [0x21, 0x61, 0x41, 0x00];
+
+    /// Returns the command bytes for the scan mode
+    pub fn command(&self) -> &[u8] {
+        match self {
+            ScanMode::Auto => &Self::AUTO_CMD,
+            ScanMode::Manual => &Self::MANUAL_CMD,
+        }
+    }
+}
 
 /// Represents the QR code scanner.
 pub struct QrScanner {
@@ -41,12 +67,29 @@ impl QrScanner {
         }
     }
 
+    /// Set scan mode: auto or manual.
+    pub fn set_scan_mode(&mut self, mode: ScanMode) -> bool {
+        self.write(mode.command());
+        self.assert_ack()
+    }
+
+    /// Start scanning (manual mode).
+    pub fn start_scan(&mut self) {
+        let cmd = [0x32, 0x75, 0x01];
+        self.write(&cmd);
+    }
+
+    /// Stop scanning (manual mode).
+    pub fn stop_scan(&mut self) {
+        let cmd = [0x32, 0x75, 0x02];
+        self.write(&cmd);
+    }
     /// Reads a line of text from the QR scanner.
     /// Returns Some(line) if a newline character is found, None otherwise.
     /// This is non-blocking.
     pub fn read_line(&mut self) -> Option<String<MAX_BUFFER_SIZE>> {
         while let Ok(byte) = self.rx.read() {
-            defmt::debug!("QR Scanner received byte: {=u8}", byte);
+            defmt::info!("QR Scanner received byte: {=u8}", byte);
             if self.buffer_len < MAX_BUFFER_SIZE {
                 self.buffer[self.buffer_len] = byte;
                 self.buffer_len += 1;
@@ -83,51 +126,125 @@ impl QrScanner {
         self.rx.read().ok()
     }
 
-    /// Sends the initialization and scan mode commands to the QR scanner.
-    pub fn init_scanner(&mut self, delay: &mut SysDelay) {
-        // Handshake command
-        let handshake_cmd = [0x23, 0x61, 0x41];
-        self.write(&handshake_cmd);
-
-        // Wait for the scanner to process the command and send a response
-        delay.delay_ms(100_u32);
-
-        // Read and log the handshake response for debugging
-        let mut response_buf = [0u8; 32]; // A small buffer for the response
+    fn log_response(&mut self, delay: &mut SysDelay, label: &str) {
+        let mut response_buf = [0u8; 32];
         let mut count = 0;
-        while let Ok(byte) = self.rx.read() {
-            if count < response_buf.len() {
-                response_buf[count] = byte;
-                count += 1;
+        let mut elapsed = 0;
+        while elapsed < 100 {
+            if let Ok(byte) = self.rx.read() {
+                if count < response_buf.len() {
+                    response_buf[count] = byte;
+                    count += 1;
+                }
             } else {
-                break; // Buffer full
+                delay.delay_ms(1_u32);
+                elapsed += 1;
             }
         }
-
         if count > 0 {
-            defmt::info!(
-                "QR Scanner handshake response: {=[u8]:x}",
-                &response_buf[..count]
-            );
+            defmt::info!("{} response: {=[u8]:x}", label, &response_buf[..count]);
         } else {
-            defmt::info!("QR Scanner: No handshake response received.");
+            defmt::info!("{}: No response received.", label);
         }
-
-        // Set to auto scan mode
-        let auto_scan_cmd = [0x21, 0x61, 0x41, 0x05];
-        self.write(&auto_scan_cmd);
     }
-
-    // /// Sends data to the QR scanner.
-    // pub fn write_bytes(&mut self, data: &[u8]) {
-    //     self.write(data);
-    // }
 
     /// Sends data to the QR scanner.
     fn write(&mut self, data: &[u8]) {
+        self.flush_rx();
         for byte in data {
             // Block until the byte is sent
             nb::block!(self.tx.write(*byte)).unwrap();
         }
+    }
+
+    fn flush_rx(&mut self) {
+        // Drain all existing data
+        for _ in 0..50 {
+            if self.rx.read().is_err() {
+                break;
+            }
+        }
+    }
+
+    /// Asserts ACK
+    pub fn assert_ack(&mut self) -> bool {
+        let mut raw: Vec<u8, 256> = Vec::new();
+
+        for _ in 0..5 {
+            match nb::block!(self.rx.read()) {
+                Ok(b) => {
+                    if raw.push(b).is_err() {
+                        break;
+                    }
+                }
+                Err(_e) => {
+                    defmt::warn!("Error reading ACK byte");
+                    break;
+                }
+            }
+        }
+
+        defmt::info!("Initial ACK bytes read: {=[u8]:x}", &raw);
+
+        if raw.len() >= 3 && raw[0..3] != ACK_PATTERN {
+            defmt::warn!(
+                "Unexpected ACK pattern: expected {=[u8]:x}, got {=[u8]:x}",
+                ACK_PATTERN,
+                &raw[0..3]
+            );
+            return false;
+        }
+
+        true
+    }
+
+    fn drain_into_string(&mut self) -> Option<String<256>> {
+        let mut raw: Vec<u8, 256> = Vec::new();
+
+        // drain
+        loop {
+            match self.rx.read() {
+                Ok(b) => {
+                    if raw.push(b).is_err() {
+                        break;
+                    }
+                }
+                Err(nb::Error::WouldBlock) => break,
+                Err(_) => break,
+            }
+        }
+        if raw.is_empty() {
+            return None;
+        }
+
+        if raw.len() >= 3
+            && ((raw[0] == 0x22 && raw[1] == 0x61 && raw[2] == 0x41)
+                || (raw[0] == 0x33 && raw[1] == 0x75 && (raw[2] == 0x01 || raw[2] == 0x02)))
+        {
+            // ACK/control — ignore
+            return None;
+        }
+
+        // remove trailing 0x00, CR, LF
+        while raw
+            .last()
+            .is_some_and(|&b| b == 0 || b == b'\r' || b == b'\n')
+        {
+            raw.pop();
+        }
+        if raw.is_empty() {
+            return None;
+        }
+
+        // convert to heapless String
+        let mut s: String<256> = String::new();
+        if core::str::from_utf8(&raw).is_ok() {
+            for &b in raw.iter() {
+                // safe to push since we checked len <= 256
+                s.push(b as char).ok()?;
+            }
+            return Some(s);
+        }
+        None
     }
 }
