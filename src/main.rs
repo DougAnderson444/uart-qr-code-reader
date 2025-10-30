@@ -34,10 +34,11 @@ fn main() -> ! {
 
     // Clear the screen to black once
     hw.display.fill_rect((0, 0), (WIDTH, HEIGHT), 0xFF000000);
+    hw.shared.delay.delay_ms(5);
 
     // --- Draw "Hello World" on top of the pattern ---
     let font = FontRenderer::new::<fonts::u8g2_font_t0_30b_tf>();
-    let text = "u8g2_font_t0_30b_tf Font";
+    let text = "ABCDEFGHIJKLMONPQRSTUV1234567890ABC1234567890123456789012345678901234567890";
 
     let mut display = unsafe { Framebuffer::new(hw.display.framebuffer_mut()) };
 
@@ -67,6 +68,7 @@ fn main() -> ! {
             // Clear the screen to black once
             hw.display.fill_rect((0, 0), (WIDTH, HEIGHT), 0xFF000000);
 
+            hw.shared.delay.delay_ms(5);
             let text_box =
                 TextBox::with_textbox_style(line.as_str(), bounds, character_style, textbox_style);
             text_box.draw(&mut display).unwrap();
