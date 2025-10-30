@@ -39,6 +39,10 @@ fn main() -> ! {
     let mut display = unsafe { Framebuffer::new(hw.display.framebuffer_mut()) };
     let style = MonoTextStyle::new(&FONT_10X20, Rgb888::GREEN);
 
+    Text::new("Wake up, Neo...", Point::new(20, 30), style)
+        .draw(&mut display)
+        .unwrap();
+
     font.render_aligned(
         text,
         display.bounding_box().center() + Point::new(0, 16),
@@ -47,15 +51,11 @@ fn main() -> ! {
         FontColor::Transparent(Rgb888::GREEN),
         &mut display,
     )
-    .unwrap();
-
-    Text::new("Wake up, Neo...", Point::new(20, 30), style)
-        .draw(&mut display)
-        .unwrap();
-    // --- End of Hello World ---
+    .unwrap(); // --- End of Hello World ---
 
     hw.clean_framebuffer_cache();
     hw.display.refresh();
+
     // while Some qr scanner read bytes, log them, otherwise, small delay and continue
     loop {
         if let Some(byte) = hw.qr_scanner.read_byte() {
