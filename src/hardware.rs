@@ -71,7 +71,7 @@ impl<'a> Hardware<'a> {
         defmt::info!("Initializing TIM2 for millisecond timing");
         let mut timer = dp.TIM2.counter_ms(&mut rcc);
         timer
-            .start(fugit::Duration::<u32, 1, 1_000>::from_ticks(1_000))
+            .start(fugit::Duration::<u32, 1, 1_000>::from_ticks(0_000))
             .unwrap();
         defmt::info!("TIM2 initialized.");
 

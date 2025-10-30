@@ -38,7 +38,7 @@ fn main() -> ! {
 
     // --- Draw "Hello World" on top of the pattern ---
     let font = FontRenderer::new::<fonts::u8g2_font_t0_30b_tf>();
-    let text = "ABCDEFGHIJKLMONPQRSTUV1234567890ABC1234567890123456789012345678901234567890";
+    let text = "0123456789ABCDEF0123456789ABCDEF0123456789ABC-DEF-12345678901234";
 
     let mut display = unsafe { Framebuffer::new(hw.display.framebuffer_mut()) };
 
@@ -51,7 +51,7 @@ fn main() -> ! {
 
     // Specify the bounding box. Note the 0px height. The `FitToText` height mode will
     // measure and adjust the height of the text box in `into_styled()`.
-    let bounds = Rectangle::new(Point::new(20, 30), Size::new(480, 800));
+    let bounds = Rectangle::new(Point::new(20, 30), Size::new(460, 800));
 
     let text_box = TextBox::with_textbox_style(text, bounds, character_style, textbox_style);
     text_box.draw(&mut display).unwrap();
