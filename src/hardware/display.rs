@@ -1,4 +1,7 @@
 //! Display handling module for the embedded system.
+mod qr_code;
+pub use qr_code::draw_qr_into_image_buffer_1;
+
 use ft6x06::Ft6X06;
 
 use stm32f4xx_hal::ltdc::Layer;
@@ -479,6 +482,18 @@ impl<'a> Display<'a> {
                     *framebuffer_ptr.add(dest_pos) = color;
                 }
             }
+        }
+    }
+
+    // Draw QR code into the framebuffer
+    pub fn draw_qr(&mut self, text: &str) {
+        draw_qr_into_image_buffer_1(text);
+
+        let x = (WIDTH - QVGA_WIDTH) / 2;
+        let y = (HEIGHT - QVGA_HEIGHT) / 2;
+        unsafe {
+            let image = &mut *core::ptr::addr_of_mut!(IMAGE_BUFFER_1);
+            self.draw_l8_slice(x, y, QVGA_WIDTH, QVGA_HEIGHT, image);
         }
     }
 }

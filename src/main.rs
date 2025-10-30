@@ -22,7 +22,10 @@ pub use heapless::{String, Vec};
 use stm32f4xx_hal::hal::delay::DelayNs;
 use u8g2_fonts::{FontRenderer, fonts};
 
-use crate::hardware::display::{HEIGHT, WIDTH};
+use crate::hardware::{
+    constants::{QVGA_HEIGHT, QVGA_WIDTH},
+    display::{HEIGHT, IMAGE_BUFFER_1, WIDTH},
+};
 
 #[cortex_m_rt::entry]
 fn main() -> ! {
@@ -77,6 +80,10 @@ fn main() -> ! {
             hw.clean_framebuffer_cache();
             hw.display.refresh();
             qr_code_buffer.clear();
+
+            hw.manual_scan();
+
+            hw.display.draw_qr(&line);
         }
     }
 }
