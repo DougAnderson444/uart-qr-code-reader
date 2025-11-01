@@ -67,6 +67,7 @@ fn main() -> ! {
 
     // Track last touch poll time
     let mut last_touch_poll = hw.shared.timer.now();
+    let mut last_touch: Option<ft6x06::TouchCoordinates> = None;
     let mut attempts = 0;
 
     loop {
@@ -80,7 +81,7 @@ fn main() -> ! {
             let text_box =
                 TextBox::with_textbox_style(line.as_str(), bounds, character_style, textbox_style);
             text_box.draw(&mut display).unwrap();
-            hw.shared.delay.delay_ms(300);
+            hw.shared.delay.delay_ms(100);
 
             hw.clean_framebuffer_cache();
             hw.display.refresh();
@@ -89,10 +90,34 @@ fn main() -> ! {
             hw.manual_scan();
 
             hw.display.draw_qr(&line);
-        } else if hw.shared.timer.now().sub(last_touch_poll).to_millis() > 1000 {
+        } else if hw
+            .shared
+            .timer
+            .now()
+            .sub(last_touch_poll)
+            .to_millis()
+            .gt(&1000)
+        {
             defmt::info!("No QR Code detected after {} attempts", attempts);
             last_touch_poll = hw.shared.timer.now();
             attempts += 1;
+
+            hw.shared.delay.delay_ms(10);
+
+            match hw.display.touch.poll_coordinates_nonblocking() {
+                Ok(Some(coords)) => {
+                    if last_touch.is_none() {
+                        defmt::info!("Touch at x={}, y={}", coords.x, coords.y);
+                        last_touch = Some(coords);
+                    }
+                }
+                Ok(None) => {
+                    last_touch = None;
+                }
+                Err(_) => {
+                    // I2C error, silent to avoid spam
+                }
+            }
         }
     }
 }
