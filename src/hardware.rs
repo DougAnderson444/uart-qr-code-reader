@@ -11,10 +11,14 @@ use constants::XCLK_FREQUENCY_HZ;
 pub mod display;
 use display::{Display, HEIGHT, WIDTH};
 
+mod user_input;
+pub use user_input::UserInput;
+
 mod qr_scanner;
 use heapless::String;
 use qr_scanner::QrScanner;
 
+use core::ops::Sub;
 use defmt::info;
 use shared_bus::{CortexMMutex, I2cProxy};
 use stm32f4xx_hal::{
@@ -43,6 +47,8 @@ pub struct Hardware<'a> {
     pub shared: SharedResources,
     /// System Control Block for cache management
     scb: SCB,
+    /// User input
+    input: UserInput,
 }
 
 /// Holds resources that need to be shared across different parts of the application.
@@ -205,11 +211,14 @@ impl<'a> Hardware<'a> {
             &mut delay,
         );
 
+        let input = UserInput::new(&timer);
+
         Self {
             qr_scanner,
             display,
             shared: SharedResources { delay, timer },
             scb: cp.SCB,
+            input,
         }
     }
 
@@ -242,5 +251,43 @@ impl<'a> Hardware<'a> {
     // scan using qr_scanner.read_line(&hw.shared.timer)
     pub fn scan_qr(&mut self) -> Option<String<256>> {
         self.qr_scanner.read_line(&self.shared.timer)
+    }
+
+    /// Polls for touch input
+    pub fn touched(&mut self) -> Option<ft6x06::TouchCoordinates> {
+        if self
+            .shared
+            .timer
+            .now()
+            .sub(self.input.last_touch_poll)
+            .to_millis()
+            .gt(&1000)
+        {
+            defmt::info!("No QR Code detected after {} attempts", self.input.attempts);
+            self.input.last_touch_poll = self.shared.timer.now();
+            self.input.attempts += 1;
+
+            self.shared.delay.delay_ms(10);
+
+            match self.display.touch.poll_coordinates_nonblocking() {
+                Ok(Some(coords)) => {
+                    if self.input.last_touch.is_none() {
+                        defmt::info!("Touch at x={}, y={}", coords.x, coords.y);
+                        self.input.last_touch = Some(coords);
+                    }
+                    self.input.last_touch
+                }
+                Ok(None) => {
+                    self.input.last_touch = None;
+                    None
+                }
+                Err(_) => {
+                    // I2C error, silent to avoid spam
+                    None
+                }
+            }
+        } else {
+            None
+        }
     }
 }

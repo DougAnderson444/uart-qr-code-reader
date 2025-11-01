@@ -17,7 +17,7 @@ use stm32f4xx_hal::{
 const MAX_BUFFER_SIZE: usize = 256;
 const UNIT_QRCODE_UART_BAUD: u32 = 115200;
 const ACK_PATTERN: [u8; 3] = [0x22, 0x61, 0x41];
-const FLUSH_DELAY_MS: u32 = 100; // e.g., 300ms after last char
+const FLUSH_DELAY_MS: u32 = 200; // e.g., 300ms after last char
 
 /// Scan mode for the QR scanner.
 pub enum ScanMode {

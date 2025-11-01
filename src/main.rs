@@ -2,7 +2,8 @@
 #![no_std]
 
 mod hardware;
-use hardware::display::framebuffer::Framebuffer;
+use cortex_m::asm::delay;
+use hardware::{UserInput, display::framebuffer::Framebuffer};
 
 use defmt_rtt as _;
 use panic_probe as _;
@@ -34,7 +35,8 @@ fn main() -> ! {
 
     let mut hw = hardware::Hardware::new();
     defmt::info!("Hardware initialized.");
-    hw.auto_scan();
+    // hw.auto_scan();
+    hw.manual_scan();
 
     // Clear the screen to black once
     hw.display.fill_rect((0, 0), (WIDTH, HEIGHT), 0xFF000000);
@@ -42,7 +44,7 @@ fn main() -> ! {
 
     // --- Draw "Hello World" on top of the pattern ---
     let font = FontRenderer::new::<fonts::u8g2_font_t0_30b_tf>();
-    let text = "0123456789ABCDEF0123456789ABCDEF0123456789ABC-DEF-12345678901234";
+    let text = "Scan Disabled";
 
     let mut display = unsafe { Framebuffer::new(hw.display.framebuffer_mut()) };
 
@@ -65,57 +67,62 @@ fn main() -> ! {
 
     let mut qr_code_buffer: String<256> = String::new();
 
-    // Track last touch poll time
-    let mut last_touch_poll = hw.shared.timer.now();
-    let mut last_touch: Option<ft6x06::TouchCoordinates> = None;
-    let mut attempts = 0;
+    let mut scan_enabled = false;
 
     loop {
-        if let Some(line) = hw.scan_qr() {
-            defmt::info!("QR line: {}", line.as_str());
+        // Handle inputs
+        if let Some(_coords) = hw.touched() {
+            scan_enabled = !scan_enabled;
 
-            // Clear the screen to black once
+            // Clear the area first
             hw.display.fill_rect((0, 0), (WIDTH, HEIGHT), 0xFF000000);
 
             hw.shared.delay.delay_ms(5);
-            let text_box =
-                TextBox::with_textbox_style(line.as_str(), bounds, character_style, textbox_style);
-            text_box.draw(&mut display).unwrap();
-            hw.shared.delay.delay_ms(100);
 
+            // Display scan state
+            let text_box = if scan_enabled {
+                hw.auto_scan();
+                TextBox::with_textbox_style("Scan Enabled", bounds, character_style, textbox_style)
+            } else {
+                hw.manual_scan();
+                TextBox::with_textbox_style("Scan Disabled", bounds, character_style, textbox_style)
+            };
+
+            text_box.draw(&mut display).unwrap();
             hw.clean_framebuffer_cache();
             hw.display.refresh();
-            qr_code_buffer.clear();
+            hw.shared.delay.delay_ms(100); // Debounce delay
+        }
+        match scan_enabled {
+            false => {
+                // Idle state actions
+                hw.shared.delay.delay_ms(1);
+            }
+            true => {
+                // Scanning QR code actions
+                if let Some(line) = hw.scan_qr() {
+                    defmt::info!("QR line: {}", line.as_str());
 
-            hw.manual_scan();
+                    // Clear the screen to black once
+                    hw.display.fill_rect((0, 0), (WIDTH, HEIGHT), 0xFF000000);
 
-            hw.display.draw_qr(&line);
-        } else if hw
-            .shared
-            .timer
-            .now()
-            .sub(last_touch_poll)
-            .to_millis()
-            .gt(&1000)
-        {
-            defmt::info!("No QR Code detected after {} attempts", attempts);
-            last_touch_poll = hw.shared.timer.now();
-            attempts += 1;
+                    hw.shared.delay.delay_ms(5);
+                    let text_box = TextBox::with_textbox_style(
+                        line.as_str(),
+                        bounds,
+                        character_style,
+                        textbox_style,
+                    );
+                    text_box.draw(&mut display).unwrap();
+                    hw.shared.delay.delay_ms(100);
 
-            hw.shared.delay.delay_ms(10);
+                    hw.clean_framebuffer_cache();
+                    hw.display.refresh();
+                    qr_code_buffer.clear();
 
-            match hw.display.touch.poll_coordinates_nonblocking() {
-                Ok(Some(coords)) => {
-                    if last_touch.is_none() {
-                        defmt::info!("Touch at x={}, y={}", coords.x, coords.y);
-                        last_touch = Some(coords);
-                    }
-                }
-                Ok(None) => {
-                    last_touch = None;
-                }
-                Err(_) => {
-                    // I2C error, silent to avoid spam
+                    hw.manual_scan();
+
+                    hw.display.draw_qr(&line);
                 }
             }
         }
