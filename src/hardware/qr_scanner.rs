@@ -46,7 +46,6 @@ pub struct QrScanner {
     tx: Tx<USART6>,
     buffer: [u8; MAX_BUFFER_SIZE],
     buffer_len: usize,
-    timer: CounterMs<TIM2>,
     last_char_time: Option<fugit::Instant<u32, 1, 1_000>>,
 }
 
@@ -57,7 +56,6 @@ impl QrScanner {
         rx_pin: gpiog::PG9<Alternate<8>>,
         tx_pin: gpiog::PG14<Alternate<8>>,
         rcc: &mut stm32f4xx_hal::rcc::Rcc,
-        timer: CounterMs<stm32f4xx_hal::pac::TIM2>,
     ) -> Self {
         let config = Config::default().baudrate(UNIT_QRCODE_UART_BAUD.bps());
         let (tx, rx) = Serial::new(usart6, (tx_pin, rx_pin), config, rcc)
@@ -69,7 +67,6 @@ impl QrScanner {
             tx,
             buffer: [0; MAX_BUFFER_SIZE],
             buffer_len: 0,
-            timer,
             last_char_time: None,
         }
     }
@@ -94,8 +91,8 @@ impl QrScanner {
     /// Reads a line of text from the QR scanner.
     /// Returns Some(line) if a newline character is found, None otherwise.
     /// This is non-blocking.
-    pub fn read_line(&mut self) -> Option<String<MAX_BUFFER_SIZE>> {
-        let now = self.timer.now();
+    pub fn read_line(&mut self, timer: &CounterMs<TIM2>) -> Option<String<MAX_BUFFER_SIZE>> {
+        let now = timer.now();
 
         // Read all available bytes
         let mut got_byte = false;

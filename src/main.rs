@@ -65,7 +65,7 @@ fn main() -> ! {
     let mut qr_code_buffer: String<256> = String::new();
 
     loop {
-        if let Some(line) = hw.qr_scanner.read_line() {
+        if let Some(line) = hw.scan_qr() {
             defmt::info!("QR line: {}", line.as_str());
 
             // Clear the screen to black once
@@ -75,7 +75,7 @@ fn main() -> ! {
             let text_box =
                 TextBox::with_textbox_style(line.as_str(), bounds, character_style, textbox_style);
             text_box.draw(&mut display).unwrap();
-            hw.shared.delay.delay_ms(500);
+            hw.shared.delay.delay_ms(300);
 
             hw.clean_framebuffer_cache();
             hw.display.refresh();

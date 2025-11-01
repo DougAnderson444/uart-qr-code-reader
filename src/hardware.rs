@@ -12,6 +12,7 @@ pub mod display;
 use display::{Display, HEIGHT, WIDTH};
 
 mod qr_scanner;
+use heapless::String;
 use qr_scanner::QrScanner;
 
 use defmt::info;
@@ -19,7 +20,7 @@ use shared_bus::{CortexMMutex, I2cProxy};
 use stm32f4xx_hal::{
     gpio::{gpioa, gpiob, gpioc, gpiod, gpiog, gpioh},
     i2c::I2c,
-    pac::{CorePeripherals, I2C1, Peripherals, SCB},
+    pac::{CorePeripherals, I2C1, Peripherals, SCB, TIM2},
     prelude::*,
     rcc::Config,
     timer::{CounterMs, SysDelay},
@@ -48,6 +49,8 @@ pub struct Hardware<'a> {
 pub struct SharedResources {
     /// System delay.
     pub delay: SysDelay,
+    /// Timer in millis
+    pub timer: CounterMs<TIM2>,
 }
 
 // fix PC1 to this display
@@ -124,7 +127,6 @@ impl<'a> Hardware<'a> {
             pg9.into_alternate(),
             pg14.into_alternate(),
             &mut rcc,
-            timer,
         );
         let gpioh::Parts {
             ph2,
@@ -206,7 +208,7 @@ impl<'a> Hardware<'a> {
         Self {
             qr_scanner,
             display,
-            shared: SharedResources { delay },
+            shared: SharedResources { delay, timer },
             scb: cp.SCB,
         }
     }
@@ -235,5 +237,10 @@ impl<'a> Hardware<'a> {
             );
             self.scb.clean_dcache_by_slice(framebuffer_slice);
         }
+    }
+
+    // scan using qr_scanner.read_line(&hw.shared.timer)
+    pub fn scan_qr(&mut self) -> Option<String<256>> {
+        self.qr_scanner.read_line(&self.shared.timer)
     }
 }
