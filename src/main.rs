@@ -7,6 +7,7 @@ use hardware::display::framebuffer::Framebuffer;
 use defmt_rtt as _;
 use panic_probe as _;
 
+use core::ops::Sub;
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_10X20},
     pixelcolor::Rgb888,
@@ -64,6 +65,10 @@ fn main() -> ! {
 
     let mut qr_code_buffer: String<256> = String::new();
 
+    // Track last touch poll time
+    let mut last_touch_poll = hw.shared.timer.now();
+    let mut attempts = 0;
+
     loop {
         if let Some(line) = hw.scan_qr() {
             defmt::info!("QR line: {}", line.as_str());
@@ -84,6 +89,10 @@ fn main() -> ! {
             hw.manual_scan();
 
             hw.display.draw_qr(&line);
+        } else if hw.shared.timer.now().sub(last_touch_poll).to_millis() > 1000 {
+            defmt::info!("No QR Code detected after {} attempts", attempts);
+            last_touch_poll = hw.shared.timer.now();
+            attempts += 1;
         }
     }
 }
