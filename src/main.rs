@@ -2,10 +2,13 @@
 #![no_main]
 #![no_std]
 
+mod ui;
+use ui::{UiState, draw_ui};
+
 mod hardware;
-use cortex_m::asm::delay;
 use hardware::{UserInput, display::framebuffer::Framebuffer};
 
+// use cortex_m::asm::delay;
 use defmt_rtt as _;
 use panic_probe as _;
 
@@ -23,12 +26,12 @@ use embedded_text::{
 };
 pub use heapless::{String, Vec};
 use stm32f4xx_hal::hal::delay::DelayNs;
-use u8g2_fonts::{FontRenderer, fonts};
-
-use crate::hardware::{
-    constants::{QVGA_HEIGHT, QVGA_WIDTH},
-    display::{HEIGHT, IMAGE_BUFFER_1, WIDTH},
+use u8g2_fonts::{
+    FontRenderer, fonts,
+    types::{self, FontColor, VerticalPosition},
 };
+
+use crate::hardware::display::{HEIGHT, WIDTH};
 
 #[derive(Default)]
 enum State {
@@ -63,21 +66,31 @@ fn main() -> ! {
     hw.shared.delay.delay_ms(5);
 
     // --- Draw "Hello World" on top of the pattern ---
-    let font = FontRenderer::new::<fonts::u8g2_font_t0_30b_tf>();
-    let text = "Scan Disabled";
-
     let mut display = unsafe { Framebuffer::new(hw.display.framebuffer_mut()) };
+
+    let font = FontRenderer::new::<fonts::u8g2_font_t0_30b_tf>();
+    font.render_aligned(
+        format_args!("Answer: {}", 42),
+        display.bounding_box().center() + Point::new(0, 16),
+        VerticalPosition::Baseline,
+        types::HorizontalAlignment::Center,
+        FontColor::Transparent(Rgb888::GREEN),
+        &mut display,
+    )
+    .unwrap();
+
+    let text = "Scan Disabled 0123456789-0123456789-0123456789-0123456789-0123456789-0123456789";
 
     let character_style = MonoTextStyle::new(&FONT_10X20, Rgb888::GREEN);
     let textbox_style = TextBoxStyleBuilder::new()
         .height_mode(HeightMode::FitToText)
-        .alignment(HorizontalAlignment::Justified)
+        .alignment(HorizontalAlignment::Left)
         .paragraph_spacing(6)
         .build();
 
     // Specify the bounding box. Note the 0px height. The `FitToText` height mode will
     // measure and adjust the height of the text box in `into_styled()`.
-    let bounds = Rectangle::new(Point::new(20, 30), Size::new(460, 800));
+    let bounds = Rectangle::new(Point::new(20, 0), Size::new(460, 800));
 
     let text_box = TextBox::with_textbox_style(text, bounds, character_style, textbox_style);
     text_box.draw(&mut display).unwrap();

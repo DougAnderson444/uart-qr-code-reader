@@ -263,7 +263,7 @@ impl<'a> Hardware<'a> {
             .to_millis()
             .gt(&TOUCH_TIMEOUT_MS)
         {
-            defmt::info!("No QR Code detected after {} attempts", self.input.attempts);
+            defmt::debug!("No QR Code detected after {} attempts", self.input.attempts);
             self.input.last_touch_poll = self.shared.timer.now();
             self.input.attempts += 1;
 

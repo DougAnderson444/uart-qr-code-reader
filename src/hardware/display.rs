@@ -43,10 +43,6 @@ pub static mut FRAMEBUFFER: [u32; WIDTH * HEIGHT] = [0x00_00_00_00; WIDTH * HEIG
 #[unsafe(link_section = ".sdram.image1")]
 pub static mut IMAGE_BUFFER_1: [u8; QVGA_WIDTH * QVGA_HEIGHT] = [0; QVGA_WIDTH * QVGA_HEIGHT];
 
-/// Back buffer 2 of the double buffering system for QVGA images in L8 format (1 bytes per pixel).
-#[unsafe(link_section = ".sdram.image2")]
-pub static mut IMAGE_BUFFER_2: [u8; QVGA_WIDTH * QVGA_HEIGHT] = [0; QVGA_WIDTH * QVGA_HEIGHT];
-
 /// Alias for the touch screen.
 pub type TouchScreen<'a> = Ft6X06<BusProxy<'a>>;
 

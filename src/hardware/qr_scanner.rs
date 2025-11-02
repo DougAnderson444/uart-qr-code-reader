@@ -2,8 +2,8 @@
 //!
 //! 0x22 0x61 0x41 is a known control/ACK pattern from the module.
 //!0x33 0x75 0x02
+#![allow(dead_code)]
 use core::ops::Sub;
-use defmt;
 use heapless::{String, Vec};
 use stm32f4xx_hal::{
     gpio::{Alternate, gpiog},
@@ -11,7 +11,7 @@ use stm32f4xx_hal::{
     prelude::*,
     // stm32f4xx_hal::serial::hal_1::nb::Rx
     serial::{Config, Error, Rx, Serial, Tx},
-    timer::{Counter, CounterMs, SysDelay},
+    timer::{CounterMs, SysDelay},
 };
 
 const MAX_BUFFER_SIZE: usize = 256;

@@ -125,18 +125,6 @@ pub fn init_sdram(rcc: &mut Rcc, fmc: FMC, delay: &mut SysDelay, config: SDRamCo
     }
 }
 
-pub fn init_qspi(rcc: &mut Rcc, qspi: QUADSPI) -> QUADSPI {
-    // Enable QSPI clock
-    rcc.ahb3enr().modify(|_, w| w.qspien().set_bit());
-
-    // Configure QSPI pins (depends on your specific board)
-
-    // Initialize QSPI in memory-mapped mode
-    // (This depends on your specific flash chip)
-
-    qspi
-}
-
 // test ram with a given seed using xor shift
 pub fn test_sdram(ram_ptr: *mut u32, len_bytes: usize, seed: u32) {
     /// A psuedo-random pattern generator
