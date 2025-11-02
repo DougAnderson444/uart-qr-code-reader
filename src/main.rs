@@ -1,3 +1,4 @@
+//! QR Code scanner
 #![no_main]
 #![no_std]
 
@@ -29,12 +30,31 @@ use crate::hardware::{
     display::{HEIGHT, IMAGE_BUFFER_1, WIDTH},
 };
 
+#[derive(Default)]
+enum State {
+    #[default]
+    Idle,
+    Scanning,
+}
+
+impl State {
+    fn toggle(&self) -> Self {
+        match self {
+            State::Idle => State::Scanning,
+            State::Scanning => State::Idle,
+        }
+    }
+}
+
 #[cortex_m_rt::entry]
 fn main() -> ! {
     defmt::info!("Hello, QR Code Scanner!");
 
     let mut hw = hardware::Hardware::new();
     defmt::info!("Hardware initialized.");
+
+    let mut state = State::Idle;
+
     // hw.auto_scan();
     hw.manual_scan();
 
@@ -65,14 +85,10 @@ fn main() -> ! {
     hw.clean_framebuffer_cache();
     hw.display.refresh();
 
-    let mut qr_code_buffer: String<256> = String::new();
-
-    let mut scan_enabled = false;
-
     loop {
         // Handle inputs
         if let Some(_coords) = hw.touched() {
-            scan_enabled = !scan_enabled;
+            state = state.toggle();
 
             // Clear the area first
             hw.display.fill_rect((0, 0), (WIDTH, HEIGHT), 0xFF000000);
@@ -80,12 +96,25 @@ fn main() -> ! {
             hw.shared.delay.delay_ms(5);
 
             // Display scan state
-            let text_box = if scan_enabled {
-                hw.auto_scan();
-                TextBox::with_textbox_style("Scan Enabled", bounds, character_style, textbox_style)
-            } else {
-                hw.manual_scan();
-                TextBox::with_textbox_style("Scan Disabled", bounds, character_style, textbox_style)
+            let text_box = match state {
+                State::Idle => {
+                    hw.manual_scan();
+                    TextBox::with_textbox_style(
+                        "Scan Disabled",
+                        bounds,
+                        character_style,
+                        textbox_style,
+                    )
+                }
+                State::Scanning => {
+                    hw.auto_scan();
+                    TextBox::with_textbox_style(
+                        "Scan Enabled",
+                        bounds,
+                        character_style,
+                        textbox_style,
+                    )
+                }
             };
 
             text_box.draw(&mut display).unwrap();
@@ -93,12 +122,14 @@ fn main() -> ! {
             hw.display.refresh();
             hw.shared.delay.delay_ms(100); // Debounce delay
         }
-        match scan_enabled {
-            false => {
+
+        // Update display based on state
+        match state {
+            State::Idle => {
                 // Idle state actions
                 hw.shared.delay.delay_ms(1);
             }
-            true => {
+            State::Scanning => {
                 // Scanning QR code actions
                 if let Some(line) = hw.scan_qr() {
                     defmt::info!("QR line: {}", line.as_str());
@@ -118,7 +149,6 @@ fn main() -> ! {
 
                     hw.clean_framebuffer_cache();
                     hw.display.refresh();
-                    qr_code_buffer.clear();
 
                     hw.manual_scan();
 

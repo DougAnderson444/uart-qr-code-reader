@@ -5,7 +5,7 @@ use board::init_sdram;
 
 /// Hardware constants and initialization code.
 pub mod constants;
-use constants::XCLK_FREQUENCY_HZ;
+use constants::{TOUCH_TIMEOUT_MS, XCLK_FREQUENCY_HZ};
 
 /// LCD TFT display with touch screen controller
 pub mod display;
@@ -261,7 +261,7 @@ impl<'a> Hardware<'a> {
             .now()
             .sub(self.input.last_touch_poll)
             .to_millis()
-            .gt(&1000)
+            .gt(&TOUCH_TIMEOUT_MS)
         {
             defmt::info!("No QR Code detected after {} attempts", self.input.attempts);
             self.input.last_touch_poll = self.shared.timer.now();
