@@ -1,7 +1,6 @@
 //! User input
 
 use fugit::Instant;
-use stm32f4xx_hal::{hal::delay::DelayNs as _, pac::TIM2, timer::CounterMs};
 
 /// User Input
 ///
@@ -19,9 +18,9 @@ pub struct UserInput {
 }
 
 impl UserInput {
-    pub(crate) fn new(timer: &CounterMs<TIM2>) -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            last_touch_poll: timer.now(),
+            last_touch_poll: fugit::Instant::<u32, 1, 1_000>::from_ticks(0_000),
             last_touch: None,
             attempts: 0,
         }

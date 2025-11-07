@@ -5,7 +5,7 @@ use stm32_fmc::devices::is42s32400f_6;
 use stm32f4xx_hal::{
     fmc::FmcExt as _,
     gpio::{Input, PD0, PG0, PG1, PG4, PG5, PG8, PG15, Pin, alt::fmc as alt, gpioe, gpiof, gpioi},
-    pac::{FMC, QUADSPI},
+    pac::FMC,
     rcc::Rcc,
     timer::SysDelay,
 };
@@ -126,6 +126,7 @@ pub fn init_sdram(rcc: &mut Rcc, fmc: FMC, delay: &mut SysDelay, config: SDRamCo
 }
 
 // test ram with a given seed using xor shift
+#[allow(dead_code)]
 pub fn test_sdram(ram_ptr: *mut u32, len_bytes: usize, seed: u32) {
     /// A psuedo-random pattern generator
     struct XorShift32 {

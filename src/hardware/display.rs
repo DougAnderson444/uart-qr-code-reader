@@ -1,10 +1,13 @@
 //! Display handling module for the embedded system.
 mod qr_code;
-pub use qr_code::draw_qr_into_image_buffer_1;
 
+use embedded_graphics::prelude::Size;
 use ft6x06::Ft6X06;
 
+use core::ops::Sub;
 use stm32f4xx_hal::ltdc::Layer;
+use stm32f4xx_hal::pac::TIM2;
+use stm32f4xx_hal::timer::CounterMs;
 // Use the hal crate like in the original main.rs
 use stm32f4xx_hal as hal;
 // And bring in the prelude for useful traits.
@@ -22,8 +25,9 @@ use hal::{
     timer::SysDelay,
 };
 
-use crate::hardware::BusProxy;
-use crate::hardware::constants::{QVGA_HEIGHT, QVGA_WIDTH};
+use crate::hardware::constants::{QVGA_HEIGHT, QVGA_WIDTH, TOUCH_TIMEOUT_MS};
+use crate::hardware::display::qr_code::draw_qr_into_buffer;
+use crate::hardware::{BusProxy, UserInput};
 
 use self::nt35510::Nt35510;
 pub mod nt35510;
@@ -49,13 +53,17 @@ pub type TouchScreen<'a> = Ft6X06<BusProxy<'a>>;
 /// All display-related hardware.
 pub struct Display<'a> {
     /// The DSI host.
-    pub dsi_host: DsiHost,
+    pub _dsi_host: DsiHost,
     /// The touch screen.
     pub touch: TouchScreen<'a>,
     /// The NT35510 display driver.
     _nt35510: Nt35510,
     /// The display controller.
     _ltdc: DisplayController<u32>,
+    /// The size of the display.
+    size: Size,
+    /// User input
+    input: UserInput,
 }
 
 impl<'a> Display<'a> {
@@ -198,11 +206,15 @@ impl<'a> Display<'a> {
         let mut nt35510 = Nt35510::new();
         nt35510.init(&mut dsi_host, delay).unwrap();
 
+        let input = UserInput::new();
+
         Self {
-            dsi_host,
+            _dsi_host: dsi_host,
             touch,
             _nt35510: nt35510,
             _ltdc: ltdc,
+            size: Size::new(WIDTH as u32, HEIGHT as u32),
+            input,
         }
     }
 
@@ -210,10 +222,10 @@ impl<'a> Display<'a> {
     pub fn toggle_test_pattern(&mut self, current_pattern: &mut u8) {
         *current_pattern = 1 - *current_pattern;
         if *current_pattern == 0 {
-            self.dsi_host.enable_color_test();
+            self._dsi_host.enable_color_test();
             defmt::info!("Color test pattern");
         } else {
-            self.dsi_host.enable_ber_test();
+            self._dsi_host.enable_ber_test();
             defmt::info!("BER test pattern");
         }
     }
@@ -481,15 +493,77 @@ impl<'a> Display<'a> {
         }
     }
 
-    // Draw QR code into the framebuffer
+    /// Draw QR code into the [Display]'s FRAMEBUFFER
     pub fn draw_qr(&mut self, text: &str) {
-        draw_qr_into_image_buffer_1(text);
+        // This chooses IMAGE_BUFFER_1 and writes the QR image into it.
+        // Call from an interrupt-free context or ensure exclusive access to the buffer.
+        unsafe {
+            // Get a mutable reference to the SDRAM buffer and draw the QR into it.
+            let fb = &mut *core::ptr::addr_of_mut!(IMAGE_BUFFER_1);
+            draw_qr_into_buffer(text, fb, QVGA_WIDTH, QVGA_HEIGHT);
+        }
 
         let x = (WIDTH - QVGA_WIDTH) / 2;
         let y = (HEIGHT - QVGA_HEIGHT) / 2;
+
         unsafe {
             let image = &mut *core::ptr::addr_of_mut!(IMAGE_BUFFER_1);
             self.draw_l8_slice(x, y, QVGA_WIDTH, QVGA_HEIGHT, image);
         }
     }
+
+    /// Polls for touch input
+    pub fn touched(
+        &mut self,
+        timer: &CounterMs<TIM2>,
+        delay: &mut SysDelay,
+    ) -> Option<ft6x06::TouchCoordinates> {
+        if timer
+            .now()
+            .sub(self.input.last_touch_poll)
+            .to_millis()
+            .gt(&TOUCH_TIMEOUT_MS)
+        {
+            defmt::debug!("No QR Code detected after {} attempts", self.input.attempts);
+            self.input.last_touch_poll = timer.now();
+            self.input.attempts += 1;
+
+            delay.delay_ms(10);
+
+            match self.touch.poll_coordinates_nonblocking() {
+                Ok(Some(coords)) => {
+                    if self.input.last_touch.is_none() {
+                        defmt::info!("Touch at x={}, y={}", coords.x, coords.y);
+                        self.input.last_touch = Some(coords);
+                    }
+                    self.input.last_touch
+                }
+                Ok(None) => {
+                    self.input.last_touch = None;
+                    None
+                }
+                Err(_) => {
+                    // I2C error, silent to avoid spam
+                    None
+                }
+            }
+        } else {
+            None
+        }
+    }
 }
+
+// impl Interactions for Display<'_> {
+//     fn draw_qr(&mut self, text: &str) {
+//         self.draw_qr(text);
+//     }
+//
+//     fn touched(&mut self) -> Option<Point> {
+//         // Touch detection is handled in the touched() method above.
+//         self.touched(timer, delay)
+//     }
+//
+//     fn manual_scan(&mut self) {
+//         todo!()
+//     }
+// }

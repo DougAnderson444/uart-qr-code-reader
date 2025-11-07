@@ -5,20 +5,24 @@ use board::init_sdram;
 
 /// Hardware constants and initialization code.
 pub mod constants;
-use constants::{TOUCH_TIMEOUT_MS, XCLK_FREQUENCY_HZ};
+use constants::XCLK_FREQUENCY_HZ;
 
 /// LCD TFT display with touch screen controller
 pub mod display;
 use display::{Display, HEIGHT, WIDTH};
 
 mod user_input;
+use embedded_graphics::{
+    Pixel,
+    pixelcolor::Rgb888,
+    prelude::{DrawTarget, OriginDimensions},
+};
+use try_uart::ui::Point;
 pub use user_input::UserInput;
 
 mod qr_scanner;
-use heapless::String;
 use qr_scanner::QrScanner;
 
-use core::ops::Sub;
 use defmt::info;
 use shared_bus::{CortexMMutex, I2cProxy};
 use stm32f4xx_hal::{
@@ -30,7 +34,7 @@ use stm32f4xx_hal::{
     timer::{CounterMs, SysDelay},
 };
 
-use crate::hardware::qr_scanner::ScanMode;
+use crate::{hardware::qr_scanner::ScanMode, ui};
 
 /// Alias for the I2C bus.
 pub type I2cBus = I2c<I2C1>;
@@ -47,8 +51,6 @@ pub struct Hardware<'a> {
     pub shared: SharedResources,
     /// System Control Block for cache management
     scb: SCB,
-    /// User input
-    input: UserInput,
 }
 
 /// Holds resources that need to be shared across different parts of the application.
@@ -211,28 +213,12 @@ impl<'a> Hardware<'a> {
             &mut delay,
         );
 
-        let input = UserInput::new(&timer);
-
         Self {
             qr_scanner,
             display,
             shared: SharedResources { delay, timer },
             scb: cp.SCB,
-            input,
         }
-    }
-
-    /// Sets QR Scan mode to manual
-    ///hw.qr_scanner.set_scan_mode(ScanMode::Manual);
-    pub fn manual_scan(&mut self) {
-        let success = self.qr_scanner.set_scan_mode(ScanMode::Manual);
-        defmt::info!("Set QR Scanner to Manual Scan Mode: {}", success);
-    }
-
-    /// Set auto scan mode
-    pub fn auto_scan(&mut self) {
-        let success = self.qr_scanner.set_scan_mode(ScanMode::Auto);
-        defmt::info!("Set QR Scanner to Auto Scan Mode: {}", success);
     }
 
     /// Clean the D-Cache for the framebuffer region
@@ -247,47 +233,60 @@ impl<'a> Hardware<'a> {
             self.scb.clean_dcache_by_slice(framebuffer_slice);
         }
     }
+}
 
-    // scan using qr_scanner.read_line(&hw.shared.timer)
-    pub fn scan_qr(&mut self) -> Option<String<256>> {
+impl ui::Interactions for Hardware<'_> {
+    fn scan_qr(&mut self) -> Option<&str> {
         self.qr_scanner.read_line(&self.shared.timer)
     }
 
-    /// Polls for touch input
-    pub fn touched(&mut self) -> Option<ft6x06::TouchCoordinates> {
-        if self
-            .shared
-            .timer
-            .now()
-            .sub(self.input.last_touch_poll)
-            .to_millis()
-            .gt(&TOUCH_TIMEOUT_MS)
-        {
-            defmt::debug!("No QR Code detected after {} attempts", self.input.attempts);
-            self.input.last_touch_poll = self.shared.timer.now();
-            self.input.attempts += 1;
+    fn draw_qr(&mut self, text: &str) {
+        self.display.draw_qr(text);
+        self.clean_framebuffer_cache();
+    }
 
-            self.shared.delay.delay_ms(10);
+    fn touched(&mut self) -> Option<Point> {
+        self.display
+            .touched(&self.shared.timer, &mut self.shared.delay)
+            .map(|point| Point {
+                x: point.x as i32,
+                y: point.y as i32,
+            })
+    }
 
-            match self.display.touch.poll_coordinates_nonblocking() {
-                Ok(Some(coords)) => {
-                    if self.input.last_touch.is_none() {
-                        defmt::info!("Touch at x={}, y={}", coords.x, coords.y);
-                        self.input.last_touch = Some(coords);
-                    }
-                    self.input.last_touch
-                }
-                Ok(None) => {
-                    self.input.last_touch = None;
-                    None
-                }
-                Err(_) => {
-                    // I2C error, silent to avoid spam
-                    None
-                }
-            }
-        } else {
-            None
-        }
+    fn manual_scan(&mut self) {
+        let success = self.qr_scanner.set_scan_mode(ScanMode::Manual);
+        defmt::info!("Set QR Scanner to Manual Scan Mode: {}", success);
+    }
+
+    fn delay_ms(&mut self, ms: u32) {
+        self.shared.delay.delay_ms(ms);
+    }
+
+    fn auto_scan(&mut self) {
+        let success = self.qr_scanner.set_scan_mode(ScanMode::Auto);
+        defmt::info!("Set QR Scanner to Auto Scan Mode: {}", success);
+    }
+}
+
+impl OriginDimensions for Hardware<'_> {
+    fn size(&self) -> embedded_graphics::prelude::Size {
+        self.display.size()
+    }
+}
+
+impl DrawTarget for Hardware<'_> {
+    type Color = Rgb888;
+    type Error = core::convert::Infallible;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = Pixel<Self::Color>>,
+    {
+        self.display.draw_iter(pixels)
+    }
+
+    fn clear(&mut self, color: Self::Color) -> Result<(), Self::Error> {
+        self.display.clear(color)
     }
 }

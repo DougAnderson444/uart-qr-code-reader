@@ -91,13 +91,12 @@ impl QrScanner {
     /// Reads a line of text from the QR scanner.
     /// Returns Some(line) if a newline character is found, None otherwise.
     /// This is non-blocking.
-    pub fn read_line(&mut self, timer: &CounterMs<TIM2>) -> Option<String<MAX_BUFFER_SIZE>> {
+    pub fn read_line(&mut self, timer: &CounterMs<TIM2>) -> Option<&str> {
         let now = timer.now();
 
         // Read all available bytes
         let mut got_byte = false;
         while let Ok(byte) = self.rx.read() {
-            // defmt::info!("read_line: Received byte: {}", byte as char);
             if self.buffer_len < MAX_BUFFER_SIZE {
                 self.buffer[self.buffer_len] = byte;
                 self.buffer_len += 1;
@@ -106,7 +105,6 @@ impl QrScanner {
             got_byte = true;
         }
 
-        // If we received data this call, update last_char_time
         if got_byte && self.last_char_time.is_none() {
             self.last_char_time = Some(now);
         }
@@ -114,25 +112,19 @@ impl QrScanner {
         // Check for timeout
         if let Some(last_time) = self.last_char_time {
             let delta = now.sub(last_time).to_millis();
-            // defmt::info!(
-            //     "read_line: timer.now() = {:?}, elapsed since last char: {} ms",
-            //     now,
-            //     delta
-            // );
             if self.buffer_len > 0 && delta > FLUSH_DELAY_MS {
-                let mut result = String::new();
-                for &b in &self.buffer[..self.buffer_len] {
-                    if result.push(b as char).is_err() {
-                        defmt::warn!("read_line: Failed to push byte to string");
-                        self.buffer_len = 0;
-                        self.last_char_time = None;
-                        return None;
-                    }
+                // Try to convert buffer to &str
+                if let Ok(s) = core::str::from_utf8(&self.buffer[..self.buffer_len]) {
+                    defmt::info!("read_line: Returning string: {}", s);
+                    self.buffer_len = 0;
+                    self.last_char_time = None;
+                    return Some(s);
+                } else {
+                    defmt::warn!("read_line: Buffer is not valid UTF-8");
+                    self.buffer_len = 0;
+                    self.last_char_time = None;
+                    return None;
                 }
-                defmt::info!("read_line: Returning string: {}", result.as_str());
-                self.buffer_len = 0;
-                self.last_char_time = None;
-                return Some(result);
             }
         }
         None

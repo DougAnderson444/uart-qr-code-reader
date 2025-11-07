@@ -4,7 +4,7 @@
 // - write_cmd accepts Option<u8> so "no param" commands are explicit.
 // - Added orientation, brightness and display on/off helpers to mirror the C API.
 // - Added small Error enum for clearer error handling.
-
+#![allow(dead_code)]
 use stm32f4xx_hal::{hal::delay::DelayNs as _, timer::SysDelay};
 
 use super::hal::{dsi::DsiHost, ltdc};
@@ -205,7 +205,7 @@ impl Nt35510 {
         let madctl_val = match orientation {
             NT35510Orientation::Portrait => {
                 // baseline portrait. If your panel wants BGR order, add MADCTL_BGR here:
-                MADCTR_MODE_PORTRAIT | 0x00 // keep BGR bit off by default; set if panel is BGR
+                MADCTR_MODE_PORTRAIT // keep BGR bit off by default; set if panel is BGR
             }
             NT35510Orientation::Landscape => {
                 // Swap X/Y (MV) and optionally flip/rotate bits; this mirrors typical MADCTL mapping

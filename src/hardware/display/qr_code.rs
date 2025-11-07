@@ -1,15 +1,6 @@
-use qrcodegen_no_heap::Mask;
 use qrcodegen_no_heap::QrCode;
 use qrcodegen_no_heap::QrCodeEcc;
-use qrcodegen_no_heap::QrSegment;
-use qrcodegen_no_heap::QrSegmentMode;
 use qrcodegen_no_heap::Version;
-
-pub use heapless::{String, Vec};
-
-use crate::hardware::constants::QVGA_HEIGHT;
-use crate::hardware::constants::QVGA_WIDTH;
-use crate::hardware::display::IMAGE_BUFFER_1;
 
 /// Draws a simple "Hello, world!" QR Code into the supplied L8 (1 byte per pixel) buffer.
 /// The buffer must be width * height long (row-major), where width/height are QVGA dimensions.
@@ -88,17 +79,6 @@ pub fn draw_qr_into_buffer(text: &str, target: &mut [u8], width: usize, height: 
                 }
             }
         }
-    }
-}
-
-/// Convenience wrapper using your SDRAM statics IMAGE_BUFFER_1/2.
-/// This function chooses IMAGE_BUFFER_1 and writes the QR image into it.
-/// Call from an interrupt-free context or ensure exclusive access to the buffer.
-pub fn draw_qr_into_image_buffer_1(text: &str) {
-    unsafe {
-        // Get a mutable reference to the SDRAM buffer and draw the QR into it.
-        let fb = &mut *core::ptr::addr_of_mut!(IMAGE_BUFFER_1);
-        draw_qr_into_buffer(text, fb, QVGA_WIDTH, QVGA_HEIGHT);
     }
 }
 

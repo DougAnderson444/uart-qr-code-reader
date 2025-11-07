@@ -7,36 +7,15 @@ use embedded_graphics::{
     prelude::RgbColor as _,
 };
 
-use super::{HEIGHT, WIDTH};
+use crate::hardware::display::Display;
 
-/// A display driver that writes to the framebuffer.
-pub struct Framebuffer {
-    framebuffer: *mut u32,
-    size: Size,
-}
-
-impl Framebuffer {
-    /// Creates a new display driver.
-    ///
-    /// # Safety
-    ///
-    /// The caller must ensure that the framebuffer pointer is valid and points to a
-    /// memory region of at least `WIDTH * HEIGHT` `u32`s.
-    pub unsafe fn new(framebuffer: *mut u32) -> Self {
-        Self {
-            framebuffer,
-            size: Size::new(WIDTH as u32, HEIGHT as u32),
-        }
-    }
-}
-
-impl OriginDimensions for Framebuffer {
+impl<'a> OriginDimensions for Display<'a> {
     fn size(&self) -> Size {
         self.size
     }
 }
 
-impl DrawTarget for Framebuffer {
+impl<'a> DrawTarget for Display<'a> {
     type Color = Rgb888;
     type Error = core::convert::Infallible;
 
@@ -63,12 +42,32 @@ impl DrawTarget for Framebuffer {
                 //
                 // The `new` function ensures that the framebuffer is valid.
                 // The bounds check above ensures that we don't write out of bounds.
+                let framebuffer = &raw mut super::FRAMEBUFFER as *mut u32;
                 unsafe {
-                    self.framebuffer.add(index).write_volatile(argb);
+                    framebuffer.add(index).write_volatile(argb);
                 }
             }
         }
 
+        Ok(())
+    }
+
+    fn clear(&mut self, color: Self::Color) -> Result<(), Self::Error> {
+        defmt::info!(
+            "Clearing framebuffer to color: R={}, G={}, B={}",
+            color.r(),
+            color.g(),
+            color.b()
+        );
+        // self.fill_rect((0, 0), (WIDTH, HEIGHT), 0xFF000000);
+        self.fill_rect(
+            (0, 0),
+            (self.size.width as usize, self.size.height as usize),
+            (0xFF << 24)
+                | ((color.r() as u32) << 16)
+                | ((color.g() as u32) << 8)
+                | (color.b() as u32),
+        );
         Ok(())
     }
 }
