@@ -17,7 +17,7 @@ use embedded_graphics::{
     pixelcolor::Rgb888,
     prelude::{DrawTarget, OriginDimensions},
 };
-use try_uart::ui::Point;
+use uart_qr_code_reader::ui::Point;
 pub use user_input::UserInput;
 
 mod qr_scanner;

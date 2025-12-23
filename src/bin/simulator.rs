@@ -16,7 +16,7 @@ use embedded_graphics_simulator::{
 };
 use std::{ops::Deref, thread, time::Duration};
 
-use try_uart::ui::{Interactions, UiState};
+use uart_qr_code_reader::ui::{Interactions, UiState};
 
 /// Newtype wrapping the simulator display to implement UiDrawable
 /// To get SimScreen to implement the DrawTarget for the inner,

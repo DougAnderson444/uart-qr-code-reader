@@ -366,6 +366,7 @@ dependencies = [
 [[package]]
 name = "ft6x06"
 version = "0.1.2"
+source = "git+https://github.com/DougAnderson444/ft6x06.git?branch=bump-embedded-hal-to-v1.0#70098399c14f1dc07d210fffcbbda37e03f8339d"
 dependencies = [
  "cortex-m",
  "embedded-hal 1.0.0",
@@ -782,6 +783,7 @@ dependencies = [
 [[package]]
 name = "stm32f4xx-hal"
 version = "0.23.0"
+source = "git+https://github.com/DougAnderson444/stm32f4xx-hal.git?branch=direct-dma#c2074ba1d07c033a708c530ea35f1a842153a23a"
 dependencies = [
  "bare-metal 1.0.0",
  "cortex-m",
@@ -858,7 +860,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40868e7c1d2f0b8d73e4a8c7f0ff63af4f6d19be117e90bd73eb1d62cf831c6b"
 
 [[package]]
-name = "try-uart"
+name = "u8g2-fonts"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "825f57be1429fd60f335a4aade11e128a7ae4f89d75ca3a003cb8410a91093f7"
+dependencies = [
+ "embedded-graphics-core",
+]
+
+[[package]]
+name = "uart-qr-code-reader"
 version = "0.1.0"
 dependencies = [
  "cortex-m",
@@ -879,15 +890,6 @@ dependencies = [
  "stm32-fmc",
  "stm32f4xx-hal",
  "u8g2-fonts",
-]
-
-[[package]]
-name = "u8g2-fonts"
-version = "0.7.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "825f57be1429fd60f335a4aade11e128a7ae4f89d75ca3a003cb8410a91093f7"
-dependencies = [
- "embedded-graphics-core",
 ]
 
 [[package]]

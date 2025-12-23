@@ -1,13 +1,15 @@
 [package]
-name = "try-uart"
+name = "uart-qr-code-reader"
 version = "0.1.0"
 edition = "2024"
 
+# The main binary
 [[bin]]
-name = "try-uart"
+name = "uart-qr-code-reader" # uart_qr_code_reader
 test = false
 bench = false
 
+# The simulator binary
 [[bin]]
 name = "simulator"
 path = "src/bin/simulator.rs"
@@ -17,18 +19,18 @@ bench = false
 [dependencies]
 cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7.5"
-stm32f4xx-hal = { version = "0.23", path = "../../../clones/stm32f4xx-hal", features = [
+stm32f4xx-hal = { git = "https://github.com/DougAnderson444/stm32f4xx-hal.git", features = [
   "stm32f469",
   "fmc",
   "dsihost",
   "defmt",
   "stm32-fmc",
-] }
+], branch = "direct-dma" }
 stm32-fmc = { version = "0.4.0" }
 defmt = "1.0"
 defmt-rtt = "1.0"
 panic-probe = { version = "1.0", features = ["print-defmt"] }
-ft6x06 = { path = "../../../clones/ft6x06" }
+ft6x06 = { git = "https://github.com/DougAnderson444/ft6x06.git", branch = "bump-embedded-hal-to-v1.0" }
 embedded-display-controller = { version = "^0.2.0" }
 nb = "1.1.0"
 heapless = "0.8.0"
