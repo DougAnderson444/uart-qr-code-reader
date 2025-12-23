@@ -1,9 +1,9 @@
 # Embed on device
 embed:
-  DEFMT_LOG=info cargo embed --bin try-uart --release --target thumbv7em-none-eabihf
+  DEFMT_LOG=info cargo embed --bin uart-qr-code-reader --release --target thumbv7em-none-eabihf
 
 check:
-  cargo check --bin try-uart --target thumbv7em-none-eabihf
+  cargo check --bin uart-qr-code-reader --target thumbv7em-none-eabihf
 
 # Simulator
 sim:
